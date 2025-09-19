@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ドリンク注文シミュレーター (Firebase同期版)</title>
+  <style>
+    :root{--bg:#f6f7fb;--card:#fff;--accent:#5c6cff;--muted:#6b7280}
+    *{box-sizing:border-box}
+    body{font-family:Inter, system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", Arial; margin:0; background:var(--bg); color:#111}
+    .wrap{max-width:900px;margin:28px auto;padding:24px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .buttons{display:flex;gap:12px;flex-wrap:wrap}
+    .btn{background:var(--card);border:1px solid #e6e9f2;padding:10px 14px;border-radius:10px;cursor:pointer;box-shadow:0 1px 0 rgba(0,0,0,0.02)}
+    .btn:active{transform:translateY(1px)}
+    .flavor{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
+    
+    
+    .panel{background:var(--card);padding:16px;border-radius:12px;border:1px solid #eef0f6}
+    .order-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+    .order-item{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:10px;border:1px dashed #eef2ff}
+    .left{display:flex;align-items:center;gap:12px}
+    .num{width:30px;height:30px;border-radius:8px;background:linear-gradient(180deg,#eef2ff,#e6ecff);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent)}
+    .name{font-weight:600}
+    .meta{font-size:12px;color:var(--muted)}
+    .actions{display:flex;gap:8px;align-items:center}
+    .del{background:#ffefef;border:1px solid #ffd6d6;padding:8px 10px;border-radius:8px;cursor:pointer}
+    
+    
+    @media (max-width:600px){.wrap{padding:12px}}
+    </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>注文シミュレーター (同期対応)</h1>
+      <div class="meta">複数デバイスでリアルタイム共有できます</div>
+    </header>
+
+    <section class="flavor panel">
+      <div class="buttons">
+        <button class="btn" data-flavor="ココア">ココア</button>
+        <button class="btn" data-flavor="抹茶">抹茶</button>
+        <button class="btn" data-flavor="きなこ">きなこ</button>
+        <button class="btn" data-flavor="プレーン">プレーン</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 style="margin-top:0">注文状況</h2>
+      <ol class="order-list" id="orderList"></ol>
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+        <button id="clearAll" class="btn">全てクリア</button>
+        <div class="meta">合計: <span id="count">0</span> 件</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    // Firebase SDKをインポート
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+    import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+
+    // 🔽 Firebaseの設定（自分のfirebaseConfigに差し替え）
+    const firebaseConfig = {
+      apiKey: "AIzaSyCGCKSxHlHTz5O83V1As8oE2544t00qLmg",
+      authDomain: "tyuumonnsisutemu.firebaseapp.com",
+      projectId: "tyuumonnsisutemu",
+      storageBucket: "tyuumonnsisutemu.firebasestorage.app",
+      messagingSenderId: "738676149458",
+      appId: "web:7c5a7086cf2dd7a5c4310b"
+    };
+
+    // Firebase初期化
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const orderCol = collection(db, "orders");
+
+    const listEl = document.getElementById('orderList');
+    const countEl = document.getElementById('count');
+    const buttons = document.querySelectorAll('.btn[data-flavor]');
+    const clearAll = document.getElementById('clearAll');
+
+    // 注文を追加
+    async function addOrder(flavor){
+      const now = new Date();
+      await addDoc(orderCol, {
+        flavor,
+        time: now.toLocaleTimeString(),
+        createdAt: now
+      });
+    }
+
+    // 注文を削除
+    async function removeOrder(id){
+      await deleteDoc(doc(db, "orders", id));
+    }
+
+    // 全削除
+    async function clearAllOrders(){
+      const snap = await onSnapshot(query(orderCol));
+      snap.forEach(doc => removeOrder(doc.id));
+    }
+
+    // UIに描画
+    function renderOrders(docs){
+      listEl.innerHTML = "";
+      docs.forEach((d, idx) => {
+        const item = d.data();
+        const li = document.createElement('li');
+        li.className = 'order-item';
+
+        const left = document.createElement('div'); left.className='left';
+        const num = document.createElement('div'); num.className='num'; num.textContent = idx + 1;
+        const info = document.createElement('div');
+        const name = document.createElement('div'); name.className='name'; name.textContent = item.flavor;
+        const meta = document.createElement('div'); meta.className='meta'; meta.textContent = item.time;
+        info.appendChild(name); info.appendChild(meta);
+        left.appendChild(num); left.appendChild(info);
+
+        const actions = document.createElement('div'); actions.className='actions';
+        const del = document.createElement('button'); del.className='del'; del.textContent='削除';
+        del.onclick = () => removeOrder(d.id);
+        actions.appendChild(del);
+
+        li.appendChild(left); li.appendChild(actions);
+        listEl.appendChild(li);
+      });
+      countEl.textContent = docs.length;
+    }
+
+    // Firestoreのリアルタイム購読
+    onSnapshot(query(orderCol, orderBy("createdAt")), (snapshot) => {
+      renderOrders(snapshot.docs);
+    });
+
+    // ボタンイベント
+    buttons.forEach(b => {
+      b.addEventListener('click', () => addOrder(b.dataset.flavor));
+    });
+    clearAll.addEventListener('click', clearAllOrders);
+  </script>
+</body>
+</html>
